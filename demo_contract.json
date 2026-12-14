@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "repo": "aws-malaysia-semiconductor-capacity",
+  "operation": "on-demand",
+  "data_classification": "synthetic demonstration only",
+  "grains": {
+    "RAW.TOOL_GROUPS": "one row per wafer-fab tool group (one process step at one fab city)",
+    "RAW.GROUP_DAILY": "one row per tool group per day (90 days)",
+    "RAW.RECIPE_QUALIFICATION": "one row per tool group (backup recipe qualification snapshot)",
+    "CURATED.PERFORMANCE_SUMMARY": "one row per tool group",
+    "CURATED.TREND_ANALYSIS": "one row per day",
+    "CURATED.CONSTRAINT_CAUSES": "one row per root cause",
+    "CURATED.KPI_SUMMARY": "one row per KPI",
+    "ML.CONSTRAINT_RISK_SCORES": "one row per tool group (latest day)"
+  },
+  "metrics": {
+    "Moves Attainment": "100 * SUM(WAFER_MOVES) / SUM(COMMITTED_MOVES)",
+    "Capacity Constraints": "SUM(CONSTRAINT_COUNT)",
+    "Queue Hours per Wafer": "SUM(QUEUE_HOURS) / SUM(WIP_ARRIVALS), queue hours per wafer arriving",
+    "WIP Arrivals (wafers)": "SUM(WIP_ARRIVALS)",
+    "Tool Availability": "100 * SUM(OPERATING_HOURS) / SUM(PLANNED_HOURS)",
+    "Tool Groups Monitored": "COUNT(RAW.TOOL_GROUPS)",
+    "Backup Qualification Coverage": "100 * SUM(LEAST(QUALIFIED_CHAMBERS, REQUIRED_CHAMBERS)) / SUM(REQUIRED_CHAMBERS)"
+  },
+  "chart_bindings": {
+    "daily_moves_attainment": [
+      "CURATED.TREND_ANALYSIS.METRIC_DATE",
+      "MOVES_ATTAINMENT_PCT"
+    ],
+    "moves_shortfall_by_cause": [
+      "CURATED.CONSTRAINT_CAUSES.ROOT_CAUSE",
+      "MOVES_SHORTFALL"
+    ],
+    "pm_vs_moves_attainment": [
+      "CURATED.PERFORMANCE_SUMMARY.PM_COMPLIANCE_PCT",
+      "MOVES_ATTAINMENT_PCT"
+    ],
+    "quicksight_constraint_risk": [
+      "ENTITY_ID",
+      "MAX(CONSTRAINT_PROB_7D)"
+    ]
+  },
+  "freshness": "MAX(EVENT_DATE) is an observation watermark; requestedAt is not freshness",
+  "required_capabilities": {
+    "core_pipeline": "Curated KPIs reconcile to a RAW recomputation (run_core.py checks this on every build)",
+    "constraint_risk_model": "Snowflake ML CLASSIFICATION of P(capacity constraint in next 7 days) per tool group, evaluated on an out-of-time holdout",
+    "forecast_and_anomaly": "14-day network-wide moves-attainment FORECAST; throughput gap ANOMALY_DETECTION (train 75 days, detect last 15)",
+    "search": "Cortex Search SEARCH.CAPACITY_SOP_SEARCH over synthetic capacity-response SOPs (one per process step and cause)",
+    "semantic_analytics": "Semantic view APP.CAPACITY_ANALYTICS and Cortex Agent APP.CAPACITY_AGENT using analyst + search tools",
+    "grounded_ai": "Agent answers return generated SQL and SOP citations; the action memo uses only KPI, constraint, cause and risk rows",
+    "quicksight": "DIRECT_QUERY dashboard (KPIs, daily moves attainment, constraints by tool group, constraint risk, IoT message count) through a read-only Snowflake service user",
+    "quicksight_q": "Amazon Q topic over the curated datasets for natural-language questions",
+    "aws_ingestion": "IoT Core rule -> S3 -> Snowpipe AUTO_INGEST into RAW.LIVE_TELEMETRY",
+    "notifications": "APP.LIVE_ALARM_ALERT logs new ALARM readings to APP.ALERT_LOG and emails via SYSTEM$SEND_EMAIL; alert and tasks suspended between demos",
+    "orchestration": "Task graph APP.TASK_REFRESH_CURATED -> APP.TASK_RESCORE_RISK run on demand (EXECUTE TASK)",
+    "app_deployment": "SPCS service APP.MY_SEMICONDUCTOR_CAPACITY_APP; routes /api/data, /api/ask, /api/agent"
+  },
+  "builds": {
+    "snowflake": {
+      "database": "MALAYSIA_SEMICONDUCTOR_CAPACITY_SNOWFLAKE",
+      "app_setting": "DEMO_PLATFORM=snowflake",
+      "live_telemetry": "APP.SIMULATE_TELEMETRY(n)",
+      "memo": "Cortex AI_COMPLETE (claude-sonnet-4-5)"
+    },
+    "aws": {
+      "database": "MALAYSIA_SEMICONDUCTOR_CAPACITY_AWS",
+      "app_setting": "DEMO_PLATFORM=aws",
+      "live_telemetry": "AWS IoT Core -> S3 -> Snowpipe",
+      "memo": "Amazon Bedrock Claude Sonnet 4.5 via APP.BEDROCK_GENERATE",
+      "capabilities": "see required_capabilities"
+    }
+  }
+}
